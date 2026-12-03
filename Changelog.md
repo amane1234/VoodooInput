@@ -1,5 +1,18 @@
 VoodooInput Changelog
 =====================
+#### v1.1.7
+- Fixed out-of-bounds access when a client sends more than 10 contacts
+- Fixed pointer jumping to the opposite edge for coordinates past the logical maximum
+- Fixed division by zero for a zero logical size
+- Fixed crashes on trackpoint messages without a payload
+- Fixed leaks and still-attached nubs when start fails
+- Fixed a possible use-after-free between feature report requests and replies
+- Fixed held trackpoint buttons being released for one report on a middle click
+- Fixed movement being sent twice in the report that releases the middle button
+- Fixed trackpoint scroll multipliers/divisors applying to the wrong axis
+- Fixed wrong setPowerState return value
+- Replaced floating point coordinate scaling with integer math
+
 #### v1.1.6
 - Lowered macOS requirements to 10.10
 

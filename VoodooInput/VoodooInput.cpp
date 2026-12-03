@@ -18,6 +18,29 @@
 #define super IOService
 OSDefineMetaClassAndStructors(VoodooInput, IOService);
 
+// Stops, detaches and releases a child nub. Safe for a child that was never attached or started.
+template <typename T>
+static void releaseChild(T*& child, IOService* parent, bool started) {
+    if (!child)
+        return;
+    if (started)
+        child->stop(parent);
+    if (child->isParent(parent, gIOServicePlane))
+        child->detach(parent);
+    OSSafeReleaseNULL(child);
+}
+
+// init(), attach() and start() a freshly allocated child. On failure the child is left unattached.
+static bool startChild(IOService* child, IOService* parent) {
+    if (!child->init(NULL) || !child->attach(parent))
+        return false;
+    if (!child->start(parent)) {
+        child->detach(parent);
+        return false;
+    }
+    return true;
+}
+
 bool VoodooInput::start(IOService *provider) {
     if (!super::start(provider)) {
         IOLog("Kishor VoodooInput could not super::start!\n");
@@ -43,37 +66,23 @@ bool VoodooInput::start(IOService *provider) {
         OSSafeReleaseNULL(trackpoint);
         return false;
     }
-    
-    // Initialize simulator device
-    if (!simulator->init(NULL) || !simulator->attach(this)) {
-        IOLog("VoodooInput could not attach simulator!\n");
+
+    // stop() is not called when start() fails, so every exit below must undo what was set up so far.
+    // Previously the started nubs stayed attached and all three objects leaked.
+    bool simulatorStarted = false, actuatorStarted = false, trackpointStarted = false;
+
+    if (!(simulatorStarted = startChild(simulator, this))) {
+        IOLog("VoodooInput could not init, attach or start simulator!\n");
         goto exit;
     }
-    else if (!simulator->start(this)) {
-        IOLog("VoodooInput could not start simulator!\n");
-        simulator->detach(this);
+
+    if (!(actuatorStarted = startChild(actuator, this))) {
+        IOLog("VoodooInput could not init, attach or start actuator!\n");
         goto exit;
     }
-    
-    // Initialize actuator device
-    if (!actuator->init(NULL) || !actuator->attach(this)) {
-        IOLog("VoodooInput could not init or attach actuator!\n");
-        goto exit;
-    }
-    else if (!actuator->start(this)) {
-        IOLog("VoodooInput could not start actuator!\n");
-        actuator->detach(this);
-        goto exit;
-    }
-    
-    // Initialize trackpoint device
-    if (!trackpoint->init(NULL) || !trackpoint->attach(this)) {
-        IOLog("VoodooInput could not init or attach trackpoint!\n");
-        goto exit;
-    }
-    else if (!trackpoint->start(this)) {
-        IOLog("VoodooInput could not start trackpoint!\n");
-        trackpoint->detach(this);
+
+    if (!(trackpointStarted = startChild(trackpoint, this))) {
+        IOLog("VoodooInput could not init, attach or start trackpoint!\n");
         goto exit;
     }
     
@@ -81,17 +90,20 @@ bool VoodooInput::start(IOService *provider) {
     
     if (!parentProvider->open(this)) {
         IOLog("VoodooInput could not open!\n");
-        return false;
-    };
+        goto exit;
+    }
     
     return true;
 
 exit:
+    releaseChild(trackpoint, this, trackpointStarted);
+    releaseChild(actuator, this, actuatorStarted);
+    releaseChild(simulator, this, simulatorStarted);
     return false;
 }
 
 bool VoodooInput::willTerminate(IOService* provider, IOOptionBits options) {
-    if (parentProvider->isOpen(this)) {
+    if (parentProvider && parentProvider->isOpen(this)) {
         parentProvider->close(this);
     }
 
@@ -99,23 +111,14 @@ bool VoodooInput::willTerminate(IOService* provider, IOOptionBits options) {
 }
 
 void VoodooInput::stop(IOService *provider) {
-    if (simulator) {
-        simulator->stop(this);
-        simulator->detach(this);
-        OSSafeReleaseNULL(simulator);
+    // Normally closed in willTerminate(); make sure the provider stops messaging us either way
+    if (parentProvider && parentProvider->isOpen(this)) {
+        parentProvider->close(this);
     }
-    
-    if (actuator) {
-        actuator->stop(this);
-        actuator->detach(this);
-        OSSafeReleaseNULL(actuator);
-    }
-    
-    if (trackpoint) {
-        trackpoint->stop(this);
-        trackpoint->detach(this);
-        OSSafeReleaseNULL(trackpoint);
-    }
+
+    releaseChild(simulator, this, true);
+    releaseChild(actuator, this, true);
+    releaseChild(trackpoint, this, true);
     
     super::stop(provider);
 }
@@ -166,44 +169,49 @@ IOReturn VoodooInput::message(UInt32 type, IOService *provider, void *argument) 
         case kIOMessageVoodooInputMessage:
             if (provider == parentProvider && argument && simulator)
                 simulator->constructReport(*(VoodooInputEvent*)argument);
-            break;
+            return kIOReturnSuccess;
             
         case kIOMessageVoodooInputUpdateDimensionsMessage:
             if (provider == parentProvider && argument) {
                 const VoodooInputDimensions& dimensions = *(VoodooInputDimensions*)argument;
-                logicalMaxX = dimensions.max_x - dimensions.min_x;
-                logicalMaxY = dimensions.max_y - dimensions.min_y;
+                // An empty or inverted range would make every coordinate scale by zero (or wrap around)
+                if (dimensions.max_x > dimensions.min_x && dimensions.max_y > dimensions.min_y) {
+                    logicalMaxX = (UInt32)(dimensions.max_x - dimensions.min_x);
+                    logicalMaxY = (UInt32)(dimensions.max_y - dimensions.min_y);
+                }
             }
-            break;
+            return kIOReturnSuccess;
             
         case kIOMessageVoodooInputUpdatePropertiesNotification:
             updateProperties();
-            break;
+            return kIOReturnSuccess;
             
-        case kIOMessageVoodooTrackpointRelativePointer: {
-            if (trackpoint) {
+        // The trackpoint messages carry a payload too; a NULL argument used to be dereferenced.
+        case kIOMessageVoodooTrackpointRelativePointer:
+            if (trackpoint && argument) {
                 const RelativePointerEvent& event = *(RelativePointerEvent*)argument;
                 trackpoint->updateRelativePointer(event.dx, event.dy, event.buttons, event.timestamp);
             }
-            break;
-        }
-        case kIOMessageVoodooTrackpointScrollWheel: {
-            if (trackpoint) {
+            return kIOReturnSuccess;
+
+        case kIOMessageVoodooTrackpointScrollWheel:
+            if (trackpoint && argument) {
                 const ScrollWheelEvent& event = *(ScrollWheelEvent*)argument;
                 trackpoint->updateScrollwheel(event.deltaAxis1, event.deltaAxis2, event.deltaAxis3, event.timestamp);
             }
-            break;
-        }
+            return kIOReturnSuccess;
+
         case kIOMessageVoodooTrackpointMessage:
-            if (trackpoint) {
+            if (trackpoint && argument) {
                 trackpoint->reportPacket(*(TrackpointReport *)argument);
             }
-            break;
+            return kIOReturnSuccess;
+
         case kIOMessageVoodooTrackpointUpdatePropertiesNotification:
             if (trackpoint) {
                 trackpoint->updateTrackpointProperties();
             }
-            break;
+            return kIOReturnSuccess;
     }
 
     return super::message(type, provider, argument);

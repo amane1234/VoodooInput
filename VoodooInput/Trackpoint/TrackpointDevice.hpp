@@ -36,7 +36,6 @@ private:
     int btnCount {3};
     
     MiddlePressedState middleBtnState {NOT_PRESSED};
-    int signum(int value);
     void getOSIntValue(OSDictionary *dict, int *val, const char *key);
     void getOSShortValue(OSDictionary *dict, short *val, const char *key);
 protected:

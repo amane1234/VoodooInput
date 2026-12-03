@@ -124,7 +124,9 @@ private:
     bool ready_for_reports {false};
     VoodooInput* engine {nullptr};
     AbsoluteTime start_timestamp {};
-    OSData* new_get_report_buffer {nullptr};
+    // Last feature request (report 0x1) as 0x100 | request id, 0 if none yet. getReport() builds the
+    // reply from it on the stack, so there is no shared buffer that setReport() could free underneath it.
+    UInt16 feature_request {0};
     bool touch_active[15] {false};
     IOWorkLoop* work_loop {nullptr};
     IOCommandGate* command_gate {nullptr};
@@ -132,6 +134,7 @@ private:
     MAGIC_TRACKPAD_INPUT_REPORT* input_report {nullptr};
 
     void sendReport();
+    size_t buildFeatureReply(UInt8 report_id, UInt8* out, size_t capacity) const;
     void constructReportGated(const VoodooInputEvent& multitouch_event);
 };
 

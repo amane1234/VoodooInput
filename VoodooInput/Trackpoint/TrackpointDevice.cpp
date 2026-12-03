@@ -10,8 +10,29 @@
 
 OSDefineMetaClassAndStructors(TrackpointDevice, IOHIPointing);
 
-#define abs(x) ((x < 0) ? -(x) : (x))
 #define MIDDLE_MOUSE_MASK 0x4
+
+// libkern's min()/abs() work on unsigned/int with surprising conversions; keep the math signed.
+static inline SInt64 absValue(SInt64 value) {
+    return value < 0 ? -value : value;
+}
+
+// Pulls a delta towards zero by the dead zone (a negative dead zone is treated as none)
+static inline SInt32 applyDeadzone(SInt32 value, int deadzone) {
+    if (deadzone <= 0)
+        return value;
+    if (absValue(value) <= deadzone)
+        return 0;
+    return value > 0 ? value - deadzone : value + deadzone;
+}
+
+static inline short clampShort(SInt64 value) {
+    if (value > SHRT_MAX)
+        return SHRT_MAX;
+    if (value < SHRT_MIN)
+        return SHRT_MIN;
+    return (short)value;
+}
 
 UInt32 TrackpointDevice::deviceType() {
     return NX_EVS_DEVICE_TYPE_MOUSE;
@@ -83,21 +104,14 @@ void TrackpointDevice::stop(IOService* provider) {
     super::stop(provider);
 }
 
-int TrackpointDevice::signum(int value)
-{
-    if (value > 0) return 1;
-    if (value < 0) return -1;
-    return 0;
-}
-
 void TrackpointDevice::reportPacket(TrackpointReport &report) {
     SInt32 dx = report.dx;
     SInt32 dy = report.dy;
     UInt32 buttons = report.buttons;
     AbsoluteTime timestamp = report.timestamp;
 
-    dx -= signum(dx) * min(abs(dx), trackpointDeadzone);
-    dy -= signum(dy) * min(abs(dy), trackpointDeadzone);
+    dx = applyDeadzone(dx, trackpointDeadzone);
+    dy = applyDeadzone(dy, trackpointDeadzone);
 
     bool middleBtnNotPressed = (buttons & MIDDLE_MOUSE_MASK) == 0;
     
@@ -112,15 +126,17 @@ void TrackpointDevice::reportPacket(TrackpointReport &report) {
             middleBtnState = PRESSED;
             /* fallthrough */
         case PRESSED:
-            if (dx || dy) {
-                middleBtnState = SCROLLED;
-            }
-            
             if (middleBtnNotPressed) {
+                // Released without scrolling: a middle click.
                 // Two reports are needed to send the middle button - this is the first
-                // The second one below is sent with the button released
-                dispatchRelativePointerEvent(dx, dy, MIDDLE_MOUSE_MASK, timestamp);
+                // The second one below is sent with the button released.
+                // It carries the other buttons, else a held left/right button would be released for one
+                // report. It carries no movement: the second report sends it (scaled). Movement in the
+                // release report used to be sent twice, once unscaled here and once below.
+                dispatchRelativePointerEvent(0, 0, buttons | MIDDLE_MOUSE_MASK, timestamp);
                 middleBtnState = NOT_PRESSED;
+            } else if (dx || dy) {
+                middleBtnState = SCROLLED;
             }
             break;
         case SCROLLED:
@@ -133,13 +149,15 @@ void TrackpointDevice::reportPacket(TrackpointReport &report) {
     buttons &= ~MIDDLE_MOUSE_MASK;
     
     if (middleBtnState == SCROLLED) {
-        short scrollY = dy * trackpointScrollMultX / trackpointScrollDivX;
-        short scrollX = dx * trackpointScrollMultY / trackpointScrollDivY;
+        // The X settings scale horizontal scrolling and the Y settings vertical scrolling (they were swapped).
+        // 64-bit intermediate and clamping: a large multiplier used to overflow the short.
+        short scrollY = clampShort((SInt64)dy * trackpointScrollMultY / trackpointScrollDivY);
+        short scrollX = clampShort((SInt64)dx * trackpointScrollMultX / trackpointScrollDivX);
         
         dispatchScrollWheelEvent(scrollY, scrollX, 0, timestamp);
     } else {
-        int mulDx = dx * trackpointMultX / trackpointDivX;
-        int mulDy = dy * trackpointMultY / trackpointDivY;
+        int mulDx = (int)((SInt64)dx * trackpointMultX / trackpointDivX);
+        int mulDy = (int)((SInt64)dy * trackpointMultY / trackpointDivY);
         
         dispatchRelativePointerEvent(mulDx, mulDy, buttons, timestamp);
     }
