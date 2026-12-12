@@ -21,13 +21,13 @@ class TrackpointDevice;
 class EXPORT VoodooInput : public IOService {
     OSDeclareDefaultStructors(VoodooInput);
     
-    IOService* parentProvider;
+    IOService* parentProvider = nullptr;
     
-    VoodooInputSimulatorDevice* simulator;
-    VoodooInputActuatorDevice* actuator;
-    TrackpointDevice* trackpoint;
+    VoodooInputSimulatorDevice* simulator = nullptr;
+    VoodooInputActuatorDevice* actuator = nullptr;
+    TrackpointDevice* trackpoint = nullptr;
     
-    UInt8 transformKey;
+    UInt8 transformKey = 0;
     
     UInt32 logicalMaxX = 0;
     UInt32 logicalMaxY = 0;

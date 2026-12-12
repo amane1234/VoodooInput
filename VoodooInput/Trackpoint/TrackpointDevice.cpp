@@ -62,6 +62,8 @@ void TrackpointDevice::updateTrackpointProperties() {
     if (dict == nullptr) return;
     
     getOSIntValue(dict, &btnCount, VOODOO_TRACKPOINT_BTN_CNT);
+    // A button count outside 1..32 (or a negative one read from an unsigned 32 bit property) breaks the pointing device
+    if (btnCount < 1 || btnCount > 32) btnCount = 3;
     getOSIntValue(dict, &config.deadzone, VOODOO_TRACKPOINT_DEADZONE);
     getOSIntValue(dict, &config.mult_x, VOODOO_TRACKPOINT_MOUSE_MULT_X);
     getOSIntValue(dict, &config.mult_y, VOODOO_TRACKPOINT_MOUSE_MULT_Y);

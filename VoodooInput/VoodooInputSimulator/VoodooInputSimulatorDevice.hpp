@@ -97,6 +97,7 @@ public:
 
 private:
     bool ready_for_reports {false};
+    volatile SInt32 reports_in_flight {0};   // constructReport() calls that may still use the command gate
     VoodooInput* engine {nullptr};
     AbsoluteTime start_timestamp {};
     // Last feature request (report 0x1) as 0x100 | request id, 0 if none yet. getReport() builds the

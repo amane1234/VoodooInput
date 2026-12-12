@@ -51,6 +51,7 @@ bool VoodooInput::start(IOService *provider) {
 
     if (!updateProperties()) {
         IOLog("VoodooInput could not get provider properties!\n");
+        super::stop(provider);
         return false;
     }
 
@@ -64,6 +65,7 @@ bool VoodooInput::start(IOService *provider) {
         OSSafeReleaseNULL(simulator);
         OSSafeReleaseNULL(actuator);
         OSSafeReleaseNULL(trackpoint);
+        super::stop(provider);
         return false;
     }
 
@@ -99,6 +101,7 @@ exit:
     releaseChild(trackpoint, this, trackpointStarted);
     releaseChild(actuator, this, actuatorStarted);
     releaseChild(simulator, this, simulatorStarted);
+    super::stop(provider);
     return false;
 }
 
@@ -176,8 +179,9 @@ IOReturn VoodooInput::message(UInt32 type, IOService *provider, void *argument) 
                 const VoodooInputDimensions& dimensions = *(VoodooInputDimensions*)argument;
                 // An empty or inverted range would make every coordinate scale by zero (or wrap around)
                 if (dimensions.max_x > dimensions.min_x && dimensions.max_y > dimensions.min_y) {
-                    logicalMaxX = (UInt32)(dimensions.max_x - dimensions.min_x);
-                    logicalMaxY = (UInt32)(dimensions.max_y - dimensions.min_y);
+                    // 64 bit: max - min overflows an SInt32 for extreme values
+                    logicalMaxX = (UInt32)((SInt64)dimensions.max_x - dimensions.min_x);
+                    logicalMaxY = (UInt32)((SInt64)dimensions.max_y - dimensions.min_y);
                 }
             }
             return kIOReturnSuccess;

@@ -38,13 +38,14 @@ static_assert(VOODOO_INPUT_MAX_TRANSDUCERS == VI_MAX_TRANSDUCERS, "transducer co
 static_assert(kIOFBSwapAxes == VI_TRANSFORM_SWAP_AXES && kIOFBInvertX == VI_TRANSFORM_INVERT_X &&
               kIOFBInvertY == VI_TRANSFORM_INVERT_Y, "transform bits differ");
 
-const unsigned char report_descriptor[] = {0x05, 0x01, 0x09, 0x02, 0xa1, 0x01, 0x09, 0x01, 0xa1, 0x00, 0x05, 0x09, 0x19, 0x01, 0x29, 0x03, 0x15, 0x00, 0x25, 0x01, 0x85, 0x02, 0x95, 0x03, 0x75, 0x01, 0x81, 0x02, 0x95, 0x01, 0x75, 0x05, 0x81, 0x01, 0x05, 0x01, 0x09, 0x30, 0x09, 0x31, 0x15, 0x81, 0x25, 0x7f, 0x75, 0x08, 0x95, 0x02, 0x81, 0x06, 0x95, 0x04, 0x75, 0x08, 0x81, 0x01, 0xc0, 0xc0, 0x05, 0x0d, 0x09, 0x05, 0xa1, 0x01, 0x06, 0x00, 0xff, 0x09, 0x0c, 0x15, 0x00, 0x26, 0xff, 0x00, 0x75, 0x08, 0x95, 0x10, 0x85, 0x3f, 0x81, 0x22, 0xc0, 0x06, 0x00, 0xff, 0x09, 0x0c, 0xa1, 0x01, 0x06, 0x00, 0xff, 0x09, 0x0c, 0x15, 0x00, 0x26, 0xff, 0x00, 0x85, 0x44, 0x75, 0x08, 0x96, 0x6b, 0x05, 0x81, 0x00, 0xc0};
+static const unsigned char report_descriptor[] = {0x05, 0x01, 0x09, 0x02, 0xa1, 0x01, 0x09, 0x01, 0xa1, 0x00, 0x05, 0x09, 0x19, 0x01, 0x29, 0x03, 0x15, 0x00, 0x25, 0x01, 0x85, 0x02, 0x95, 0x03, 0x75, 0x01, 0x81, 0x02, 0x95, 0x01, 0x75, 0x05, 0x81, 0x01, 0x05, 0x01, 0x09, 0x30, 0x09, 0x31, 0x15, 0x81, 0x25, 0x7f, 0x75, 0x08, 0x95, 0x02, 0x81, 0x06, 0x95, 0x04, 0x75, 0x08, 0x81, 0x01, 0xc0, 0xc0, 0x05, 0x0d, 0x09, 0x05, 0xa1, 0x01, 0x06, 0x00, 0xff, 0x09, 0x0c, 0x15, 0x00, 0x26, 0xff, 0x00, 0x75, 0x08, 0x95, 0x10, 0x85, 0x3f, 0x81, 0x22, 0xc0, 0x06, 0x00, 0xff, 0x09, 0x0c, 0xa1, 0x01, 0x06, 0x00, 0xff, 0x09, 0x0c, 0x15, 0x00, 0x26, 0xff, 0x00, 0x85, 0x44, 0x75, 0x08, 0x96, 0x6b, 0x05, 0x81, 0x00, 0xc0};
 
 void VoodooInputSimulatorDevice::constructReport(const VoodooInputEvent& multitouch_event) {
-    if (!ready_for_reports)
-        return;
-
-    command_gate->runAction(OSMemberFunctionCast(IOCommandGate::Action, this, &VoodooInputSimulatorDevice::constructReportGated), (void*)&multitouch_event);
+    // stop() waits for reports_in_flight to drain before it frees the command gate
+    OSIncrementAtomic(&reports_in_flight);
+    if (__atomic_load_n(&ready_for_reports, __ATOMIC_ACQUIRE))
+        command_gate->runAction(OSMemberFunctionCast(IOCommandGate::Action, this, &VoodooInputSimulatorDevice::constructReportGated), (void*)&multitouch_event);
+    OSDecrementAtomic(&reports_in_flight);
 }
 
 void VoodooInputSimulatorDevice::sendReport() {
@@ -72,10 +73,13 @@ void VoodooInputSimulatorDevice::constructReportGated(const VoodooInputEvent& mu
     surface.logical_max_x = engine->getLogicalMaxX();
     surface.logical_max_y = engine->getLogicalMaxY();
 
+    // An event stamped before the simulator started would wrap to a huge timestamp
     AbsoluteTime relative_timestamp = multitouch_event.timestamp;
-    SUB_ABSOLUTETIME(&relative_timestamp, &start_timestamp);
-    UInt64 relative_ns;
-    absolutetime_to_nanoseconds(relative_timestamp, &relative_ns);
+    UInt64 relative_ns = 0;
+    if (relative_timestamp > start_timestamp) {
+        SUB_ABSOLUTETIME(&relative_timestamp, &start_timestamp);
+        absolutetime_to_nanoseconds(relative_timestamp, &relative_ns);
+    }
 
     vi_report_ops ops = { this, &VoodooInputSimulatorDevice::sendReportThunk };
     vi_construct_report(&sim, input_report, reinterpret_cast<const vi_event*>(&multitouch_event), &surface, relative_ns, &ops);
@@ -90,6 +94,7 @@ bool VoodooInputSimulatorDevice::start(IOService* provider) {
         sizeof(MAGIC_TRACKPAD_INPUT_REPORT) + sizeof(MAGIC_TRACKPAD_INPUT_REPORT_FINGER) * VOODOO_INPUT_MAX_TRANSDUCERS);
     if (!input_report_buffer) {
         IOLog("%s Could not allocate IOBufferMemoryDescriptor\n", getName());
+        super::stop(provider);
         return false;
     }
     input_report = (MAGIC_TRACKPAD_INPUT_REPORT *) input_report_buffer->getBytesNoCopy();
@@ -100,6 +105,7 @@ bool VoodooInputSimulatorDevice::start(IOService* provider) {
     
     if (!engine) {
         releaseResources();
+        super::stop(provider);
         return false;
     }
 
@@ -107,6 +113,7 @@ bool VoodooInputSimulatorDevice::start(IOService* provider) {
     if (!work_loop) {
         IOLog("%s Could not get a IOWorkLoop instance\n", getName());
         releaseResources();
+        super::stop(provider);
         return false;
     }
     
@@ -116,6 +123,7 @@ bool VoodooInputSimulatorDevice::start(IOService* provider) {
     if (!command_gate || (work_loop->addEventSource(command_gate) != kIOReturnSuccess)) {
         IOLog("%s Could not open command gate\n", getName());
         releaseResources();
+        super::stop(provider);
         return false;
     }
 
@@ -125,13 +133,16 @@ bool VoodooInputSimulatorDevice::start(IOService* provider) {
         
     feature_request = 0;
     
-    ready_for_reports = true;
+    __atomic_store_n(&ready_for_reports, true, __ATOMIC_RELEASE);
     
     return true;
 }
 
 void VoodooInputSimulatorDevice::stop(IOService* provider) {
-    ready_for_reports = false;
+    __atomic_store_n(&ready_for_reports, false, __ATOMIC_RELEASE);
+    // Let a report that is inside runAction() finish before the gate goes away (bounded: about one second)
+    for (int i = 0; i < 1000 && reports_in_flight > 0; i++)
+        IOSleep(1);
     releaseResources();
     
     PMstop();
