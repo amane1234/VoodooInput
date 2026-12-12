@@ -17,6 +17,7 @@
 #include "../VoodooInputMultitouch/VoodooInputTransducer.h"
 #include "../VoodooInputMultitouch/VoodooInputEvent.h"
 #include "../VoodooInputMultitouch/MultitouchHelpers.h"
+#include "../VoodooInputCore/VoodooInputCore.h"
 
 #ifndef EXPORT
 #define EXPORT __attribute__((visibility("default")))
@@ -62,35 +63,9 @@ enum TouchStates {
 |   |   UInt3   |   |     UInt4     |
 +---+-----------+---+---------------+
 */
-struct __attribute__((__packed__)) MAGIC_TRACKPAD_INPUT_REPORT_FINGER {
-    SInt16 X: 13;
-    SInt16 Y: 13;
-    UInt8 Finger: 3;
-    UInt8 State: 3;
-    UInt8 Touch_Major;
-    UInt8 Touch_Minor;
-    UInt8 Size;
-    UInt8 Pressure;
-    UInt8 Identifier: 4;
-    UInt8 : 1;
-    UInt8 Angle: 3;
-};
-
-struct __attribute__((__packed__)) MAGIC_TRACKPAD_INPUT_REPORT {
-    UInt8 ReportID;
-    UInt8 Button;
-    UInt8 Unused[5];
-    
-    UInt8 TouchActive;
-    
-    UInt8 multitouch_report_id;
-    UInt8 timestamp_buffer[3];
-    
-    MAGIC_TRACKPAD_INPUT_REPORT_FINGER FINGERS[]; // May support more fingers
-};
-
-static_assert(sizeof(MAGIC_TRACKPAD_INPUT_REPORT) == 12, "Unexpected MAGIC_TRACKPAD_INPUT_REPORT size");
-static_assert(sizeof(MAGIC_TRACKPAD_INPUT_REPORT_FINGER) == 9, "Unexpected MAGIC_TRACKPAD_INPUT_REPORT_FINGER size");
+// The report layout lives in the C core
+typedef vi_report_finger MAGIC_TRACKPAD_INPUT_REPORT_FINGER;
+typedef vi_report MAGIC_TRACKPAD_INPUT_REPORT;
 
 class EXPORT VoodooInputSimulatorDevice : public IOHIDDevice {
     OSDeclareDefaultStructors(VoodooInputSimulatorDevice);
@@ -127,15 +102,15 @@ private:
     // Last feature request (report 0x1) as 0x100 | request id, 0 if none yet. getReport() builds the
     // reply from it on the stack, so there is no shared buffer that setReport() could free underneath it.
     UInt16 feature_request {0};
-    bool touch_active[15] {false};
+    vi_simulator sim {};
     IOWorkLoop* work_loop {nullptr};
     IOCommandGate* command_gate {nullptr};
     IOBufferMemoryDescriptor* input_report_buffer {nullptr};
     MAGIC_TRACKPAD_INPUT_REPORT* input_report {nullptr};
 
     void sendReport();
-    size_t buildFeatureReply(UInt8 report_id, UInt8* out, size_t capacity) const;
     void constructReportGated(const VoodooInputEvent& multitouch_event);
+    static void sendReportThunk(void* context, size_t length);
 };
 
 
