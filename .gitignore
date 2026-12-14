@@ -8,3 +8,5 @@ xcshareddata
 project.xcworkspace
 /MacKernelSDK
 Tests/build/
+
+Tests/build-rust/
