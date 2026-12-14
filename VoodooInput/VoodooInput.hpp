@@ -33,6 +33,12 @@ class EXPORT VoodooInput : public IOService {
     UInt32 logicalMaxY = 0;
     UInt32 physicalMaxX = 0;
     UInt32 physicalMaxY = 0;
+
+    // message() can run on the provider's thread while stop() releases the children: stop() raises
+    // `stopping` and waits until no message() is inside the children any more
+    bool stopping = false;
+    volatile SInt32 messagesInFlight = 0;
+    IOReturn dispatchMessage(UInt32 type, IOService *provider, void *argument);
 public:
     bool start(IOService* provider) override;
     void stop(IOService* provider) override;

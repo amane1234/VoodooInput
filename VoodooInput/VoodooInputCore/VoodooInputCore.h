@@ -18,6 +18,9 @@
 
 #ifdef __cplusplus
 extern "C" {
+#define VI_STATIC_ASSERT(cond, msg) static_assert(cond, msg)
+#else
+#define VI_STATIC_ASSERT(cond, msg) _Static_assert(cond, msg)
 #endif
 
 #define VI_MT2_MAX_X 8134
@@ -92,8 +95,8 @@ typedef struct __attribute__((packed)) {
     vi_report_finger fingers[];
 } vi_report;
 
-_Static_assert(sizeof(vi_report) == 12, "unexpected report size");
-_Static_assert(sizeof(vi_report_finger) == 9, "unexpected finger size");
+VI_STATIC_ASSERT(sizeof(vi_report) == 12, "unexpected report size");
+VI_STATIC_ASSERT(sizeof(vi_report_finger) == 9, "unexpected finger size");
 
 #define VI_REPORT_CAPACITY (sizeof(vi_report) + sizeof(vi_report_finger) * VI_MAX_TRANSDUCERS)
 

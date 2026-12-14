@@ -251,6 +251,11 @@ static int32_t apply_deadzone(int32_t value, int32_t deadzone) {
     return value > 0 ? value - deadzone : value + deadzone;
 }
 
+/* A divisor of 0 would trap the kernel; the configuration is validated when it is read, this is the last line of defence */
+static int32_t non_zero(int32_t divisor) {
+    return divisor ? divisor : 1;
+}
+
 static short clamp_short(int64_t value) {
     if (value > INT16_MAX)
         return INT16_MAX;
@@ -311,13 +316,13 @@ void vi_trackpoint_report_packet(vi_trackpoint_state *state, const vi_trackpoint
 
     if (state->middle == VI_MIDDLE_SCROLLED) {
         /* The X settings scale horizontal scrolling and the Y settings vertical scrolling */
-        short scroll_y = clamp_short((int64_t)dy * config->scroll_mult_y / config->scroll_div_y);
-        short scroll_x = clamp_short((int64_t)dx * config->scroll_mult_x / config->scroll_div_x);
+        short scroll_y = clamp_short((int64_t)dy * config->scroll_mult_y / non_zero(config->scroll_div_y));
+        short scroll_x = clamp_short((int64_t)dx * config->scroll_mult_x / non_zero(config->scroll_div_x));
 
         ops->scroll_wheel(ops->context, scroll_y, scroll_x, 0, timestamp);
     } else {
-        int mul_dx = clamp_int((int64_t)dx * config->mult_x / config->div_x);
-        int mul_dy = clamp_int((int64_t)dy * config->mult_y / config->div_y);
+        int mul_dx = clamp_int((int64_t)dx * config->mult_x / non_zero(config->div_x));
+        int mul_dy = clamp_int((int64_t)dy * config->mult_y / non_zero(config->div_y));
 
         ops->relative_pointer(ops->context, mul_dx, mul_dy, (int)buttons, timestamp);
     }

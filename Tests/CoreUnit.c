@@ -225,6 +225,19 @@ static void test_trackpoint(void) {
     CHECK(s.dx[0] == INT32_MIN + 1);
     vi_trackpoint_report_packet(&st, &big, &edge, &ops);
     CHECK(s.n == 2);
+
+    /* a divisor of 0 behaves like 1 instead of trapping */
+    vi_trackpoint_config zero = cfg;
+    zero.div_x = zero.div_y = 0; zero.scroll_div_x = zero.scroll_div_y = 0; zero.deadzone = 0;
+    st.middle = VI_MIDDLE_NOT_PRESSED;
+    memset(&s, 0, sizeof(s));
+    vi_trackpoint_packet plain = {9, 5, -7, 0};
+    vi_trackpoint_report_packet(&st, &zero, &plain, &ops);
+    CHECK(s.n == 1 && s.dx[0] == 5 && s.dy[0] == -7);
+    vi_trackpoint_packet hold = {10, 0, 0, 4}, wheel = {11, 3, 9, 4};
+    vi_trackpoint_report_packet(&st, &zero, &hold, &ops);
+    vi_trackpoint_report_packet(&st, &zero, &wheel, &ops);
+    CHECK(s.n == 3 && s.scroll[2] == 1 && s.a[2] == 9 && s.b[2] == 3);
 }
 
 int main(void) {

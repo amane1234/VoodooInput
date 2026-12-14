@@ -12,6 +12,10 @@ OSDefineMetaClassAndStructors(TrackpointDevice, IOHIPointing);
 
 static_assert(sizeof(AbsoluteTime) == sizeof(uint64_t), "AbsoluteTime is not 64 bit");
 static_assert(sizeof(TrackpointReport) == sizeof(vi_trackpoint_packet), "vi_trackpoint_packet mismatch");
+static_assert(offsetof(TrackpointReport, timestamp) == offsetof(vi_trackpoint_packet, timestamp), "vi_trackpoint_packet mismatch");
+static_assert(offsetof(TrackpointReport, dx) == offsetof(vi_trackpoint_packet, dx), "vi_trackpoint_packet mismatch");
+static_assert(offsetof(TrackpointReport, dy) == offsetof(vi_trackpoint_packet, dy), "vi_trackpoint_packet mismatch");
+static_assert(offsetof(TrackpointReport, buttons) == offsetof(vi_trackpoint_packet, buttons), "vi_trackpoint_packet mismatch");
 
 UInt32 TrackpointDevice::deviceType() {
     return NX_EVS_DEVICE_TYPE_MOUSE;
@@ -61,24 +65,32 @@ void TrackpointDevice::updateTrackpointProperties() {
     
     if (dict == nullptr) return;
     
-    getOSIntValue(dict, &btnCount, VOODOO_TRACKPOINT_BTN_CNT);
+    // Read and validate on a copy, then publish: reportPacket() runs on another thread and must never see a
+    // divisor of 0, not even for the moment between reading the property and correcting it.
+    vi_trackpoint_config next = config;
+    int count = btnCount;
+
+    getOSIntValue(dict, &count, VOODOO_TRACKPOINT_BTN_CNT);
     // A button count outside 1..32 (or a negative one read from an unsigned 32 bit property) breaks the pointing device
-    if (btnCount < 1 || btnCount > 32) btnCount = 3;
-    getOSIntValue(dict, &config.deadzone, VOODOO_TRACKPOINT_DEADZONE);
-    getOSIntValue(dict, &config.mult_x, VOODOO_TRACKPOINT_MOUSE_MULT_X);
-    getOSIntValue(dict, &config.mult_y, VOODOO_TRACKPOINT_MOUSE_MULT_Y);
-    getOSIntValue(dict, &config.div_x, VOODOO_TRACKPOINT_MOUSE_DIV_X);
-    getOSIntValue(dict, &config.div_y, VOODOO_TRACKPOINT_MOUSE_DIV_Y);
+    if (count < 1 || count > 32) count = 3;
+    getOSIntValue(dict, &next.deadzone, VOODOO_TRACKPOINT_DEADZONE);
+    getOSIntValue(dict, &next.mult_x, VOODOO_TRACKPOINT_MOUSE_MULT_X);
+    getOSIntValue(dict, &next.mult_y, VOODOO_TRACKPOINT_MOUSE_MULT_Y);
+    getOSIntValue(dict, &next.div_x, VOODOO_TRACKPOINT_MOUSE_DIV_X);
+    getOSIntValue(dict, &next.div_y, VOODOO_TRACKPOINT_MOUSE_DIV_Y);
     
-    getOSShortValue(dict, &config.scroll_mult_x, VOODOO_TRACKPOINT_SCROLL_MULT_X);
-    getOSShortValue(dict, &config.scroll_mult_y, VOODOO_TRACKPOINT_SCROLL_MULT_Y);
-    getOSShortValue(dict, &config.scroll_div_x, VOODOO_TRACKPOINT_SCROLL_DIV_X);
-    getOSShortValue(dict, &config.scroll_div_y, VOODOO_TRACKPOINT_SCROLL_DIV_Y);
+    getOSShortValue(dict, &next.scroll_mult_x, VOODOO_TRACKPOINT_SCROLL_MULT_X);
+    getOSShortValue(dict, &next.scroll_mult_y, VOODOO_TRACKPOINT_SCROLL_MULT_Y);
+    getOSShortValue(dict, &next.scroll_div_x, VOODOO_TRACKPOINT_SCROLL_DIV_X);
+    getOSShortValue(dict, &next.scroll_div_y, VOODOO_TRACKPOINT_SCROLL_DIV_Y);
     
-    if (config.div_x == 0) config.div_x = 1;
-    if (config.div_y == 0) config.div_y = 1;
-    if (config.scroll_div_x == 0) config.scroll_div_x = 1;
-    if (config.scroll_div_y == 0) config.scroll_div_y = 1;
+    if (next.div_x == 0) next.div_x = 1;
+    if (next.div_y == 0) next.div_y = 1;
+    if (next.scroll_div_x == 0) next.scroll_div_x = 1;
+    if (next.scroll_div_y == 0) next.scroll_div_y = 1;
+
+    config = next;
+    btnCount = count;
 }
 
 void TrackpointDevice::stop(IOService* provider) {

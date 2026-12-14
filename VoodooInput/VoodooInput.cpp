@@ -119,6 +119,11 @@ void VoodooInput::stop(IOService *provider) {
         parentProvider->close(this);
     }
 
+    // Refuse new messages, then let those that are already inside the children finish (bounded: about one second)
+    __atomic_store_n(&stopping, true, __ATOMIC_SEQ_CST);
+    for (int i = 0; i < 1000 && __atomic_load_n(&messagesInFlight, __ATOMIC_SEQ_CST) > 0; i++)
+        IOSleep(1);
+
     releaseChild(simulator, this, true);
     releaseChild(actuator, this, true);
     releaseChild(trackpoint, this, true);
@@ -168,6 +173,14 @@ UInt32 VoodooInput::getLogicalMaxY() {
 }
 
 IOReturn VoodooInput::message(UInt32 type, IOService *provider, void *argument) {
+    // Counted before `stopping` is read, so stop() either sees this call or this call sees `stopping`
+    __atomic_fetch_add(&messagesInFlight, 1, __ATOMIC_SEQ_CST);
+    IOReturn ret = __atomic_load_n(&stopping, __ATOMIC_SEQ_CST) ? kIOReturnNotReady : dispatchMessage(type, provider, argument);
+    __atomic_fetch_sub(&messagesInFlight, 1, __ATOMIC_SEQ_CST);
+    return ret;
+}
+
+IOReturn VoodooInput::dispatchMessage(UInt32 type, IOService *provider, void *argument) {
     switch (type) {
         case kIOMessageVoodooInputMessage:
             if (provider == parentProvider && argument && simulator)
