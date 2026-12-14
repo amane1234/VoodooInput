@@ -4,8 +4,12 @@
 (`vi_scale_coordinate`, `vi_construct_report`, `vi_build_feature_reply`, `vi_trackpoint_defaults`, `vi_trackpoint_report_packet`).
 `no_std`, no allocation, no globals, no panic path in the generated code.
 
-**Status:** the Rust core passes the same tests as the C core. The kext does **not** use it yet: the Xcode project still
-compiles `VoodooInputCore.c`, and the Rust object has not been linked into a kext or loaded on macOS.
+**Status:** the kext uses this crate: the Xcode project has a "Build Rust core" phase that runs
+`TARGET=x86_64-apple-darwin build-object.sh`, and the object is linked through `OTHER_LDFLAGS`; `VoodooInputCore.c` is no
+longer compiled into the kext (it stays in the repository as the reference the tests compare against, and `make test` still
+runs the tests on it). The Rust core passes the same host tests as the C core. The kext build on macOS, the load of the
+kext and its behaviour on hardware have **not** been verified: the first CI run of the `Build` job is the first time
+the object is built for x86_64-apple-darwin.
 
 ## Build and test
 
@@ -27,13 +31,18 @@ a kext would link.
   with the bit positions of the packed little-endian C layout (x:13, y:13, finger:3, state:3 in the first four bytes).
   The differential test compares the bytes with the original code.
 
-## Using it in the kext (not done)
+## How the kext uses it
 
-1. `TARGET=x86_64-apple-darwin ./build-object.sh` (needs `rustup target add x86_64-apple-darwin`).
-2. In the Xcode project, replace `VoodooInputCore.c` by the object (Other Linker Flags or a build phase), keep `VoodooInputCore.h`.
-3. `vi_construct_report` is declared with a `vi_report *` in the header; the pointer type does not change the ABI.
-4. Check that the kext still loads (`kextlibs`, `kextutil -n`) and test on hardware.
+1. The "Build Rust core" run-script phase (first build phase of the VoodooInput target) runs
+   `TARGET=x86_64-apple-darwin VoodooInputCoreRust/build-object.sh`. It needs `cargo` and the target
+   (`rustup target add x86_64-apple-darwin`); the script adds `~/.cargo/bin` and the Homebrew paths to `PATH`.
+2. `OTHER_LDFLAGS` of both configurations links `VoodooInputCoreRust/target/obj/voodoo_input_core.o`.
+3. `VoodooInputCore.h` is unchanged. `vi_construct_report` is declared with a `vi_report *`; the Rust side takes a byte
+   pointer, which is the same ABI.
 
-Things to look at there: the object is built with the default Rust `x86_64-apple-darwin` code model (red zone and SSE are
-allowed; the generated code has no stack use below the stack pointer, but that is a property of this build, not a guarantee),
-and `-mkernel` has no Rust equivalent.
+To check after a build: `kextlibs -xml VoodooInput.kext` and `kextutil -n -t VoodooInput.kext` must not report undefined
+symbols, then load it and use the trackpad.
+
+Things to look at: the object is built with the default Rust `x86_64-apple-darwin` code generation (red zone and SSE are
+allowed; the code generated on Linux has no stack use below the stack pointer, but that is a property of that build, not a
+guarantee), and `-mkernel` has no Rust equivalent.

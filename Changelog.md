@@ -1,6 +1,7 @@
 VoodooInput Changelog
 =====================
 #### v1.1.7
+- The computation (reports, feature replies, trackpoint) is built from the Rust crate `VoodooInputCoreRust` (needs `rustup target add x86_64-apple-darwin`); `VoodooInputCore.c` remains as the reference for the host tests
 - Fixed out-of-bounds access when a client sends more than 10 contacts
 - Fixed pointer jumping to the opposite edge for coordinates past the logical maximum
 - Fixed division by zero for a zero logical size

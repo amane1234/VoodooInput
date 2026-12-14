@@ -7,7 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		C0DE0004000000000000AA01 /* VoodooInputCore.c in Sources */ = {isa = PBXBuildFile; fileRef = C0DE0002000000000000AA01 /* VoodooInputCore.c */; };
 		358914F425798FA5007A0B58 /* TrackpointDevice.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 358914F225798FA5007A0B58 /* TrackpointDevice.hpp */; };
 		358914F525798FA5007A0B58 /* TrackpointDevice.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 358914F325798FA5007A0B58 /* TrackpointDevice.cpp */; };
 		7BBAB1FD22E3A2F800B2941A /* VoodooInput.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 7BBAB1FC22E3A2F800B2941A /* VoodooInput.hpp */; };
@@ -171,6 +170,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 7BBAB20322E3A2F800B2941A /* Build configuration list for PBXNativeTarget "VoodooInput" */;
 			buildPhases = (
+				C0DE0005000000000000AA01 /* Build Rust core */,
 				7BBAB1F422E3A2F800B2941A /* Headers */,
 				7BBAB1F522E3A2F800B2941A /* Sources */,
 				7BBAB1F622E3A2F800B2941A /* Frameworks */,
@@ -219,6 +219,26 @@
 /* End PBXProject section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		C0DE0005000000000000AA01 /* Build Rust core */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Build Rust core";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(SRCROOT)/VoodooInputCoreRust/target/obj/voodoo_input_core.o",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# VoodooInputCoreRust replaces VoodooInputCore.c; the object is linked through OTHER_LDFLAGS\nset -e\nexport PATH=\"$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nTARGET=x86_64-apple-darwin \"${SRCROOT}/VoodooInputCoreRust/build-object.sh\"\n";
+		};
 		CEC086492439FD5D00F5B701 /* Copy SDK */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
@@ -263,7 +283,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				358914F525798FA5007A0B58 /* TrackpointDevice.cpp in Sources */,
-				C0DE0004000000000000AA01 /* VoodooInputCore.c in Sources */,
 				7BBAB1FF22E3A2F800B2941A /* VoodooInput.cpp in Sources */,
 				7BBAB21922E3AD0E00B2941A /* VoodooInputActuatorDevice.cpp in Sources */,
 				7BBAB21822E3AD0E00B2941A /* VoodooInputSimulatorDevice.cpp in Sources */,
@@ -406,6 +425,7 @@
 				);
 				MODULE_NAME = me.kishorprins.VoodooInput;
 				MODULE_VERSION = 1.1.7;
+				OTHER_LDFLAGS = "$(SRCROOT)/VoodooInputCoreRust/target/obj/voodoo_input_core.o";
 				PRODUCT_BUNDLE_IDENTIFIER = me.kishorprins.VoodooInput;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				RUN_CLANG_STATIC_ANALYZER = YES;
@@ -426,6 +446,7 @@
 				);
 				MODULE_NAME = me.kishorprins.VoodooInput;
 				MODULE_VERSION = 1.1.7;
+				OTHER_LDFLAGS = "$(SRCROOT)/VoodooInputCoreRust/target/obj/voodoo_input_core.o";
 				PRODUCT_BUNDLE_IDENTIFIER = me.kishorprins.VoodooInput;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				WRAPPER_EXTENSION = kext;

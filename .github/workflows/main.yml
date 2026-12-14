@@ -38,16 +38,6 @@ jobs:
       - name: The existing core tests against the Rust core (ASan, UBSan)
         run: make -C Tests test-rust CC=clang-18 CXX=clang++-18
 
-  rust-core-darwin:
-    name: Rust core object (x86_64-apple-darwin)
-    runs-on: macos-latest
-    # Not run before this job was added: informational until it is known to pass
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - run: rustup target add x86_64-apple-darwin
-      - run: TARGET=x86_64-apple-darwin VoodooInputCoreRust/build-object.sh
-
   build:
     name: Build
     runs-on: macos-latest
@@ -66,6 +56,8 @@ jobs:
         run: |
           src=$(/usr/bin/curl -Lfs https://raw.githubusercontent.com/acidanthera/ocbuild/master/ci-bootstrap.sh) && eval "$src" || exit 1
 
+      - name: Rust target for the VoodooInputCore object
+        run: rustup target add x86_64-apple-darwin
       - run: xcodebuild -jobs 1 -configuration Debug
       - run: xcodebuild -jobs 1 -configuration Release
 
@@ -98,6 +90,8 @@ jobs:
         run: |
           src=$(/usr/bin/curl -Lfs https://raw.githubusercontent.com/acidanthera/ocbuild/master/ci-bootstrap.sh) && eval "$src" || exit 1
 
+      - name: Rust target for the VoodooInputCore object
+        run: rustup target add x86_64-apple-darwin
       - run: xcodebuild analyze -quiet -scheme VoodooInput -configuration Debug CLANG_ANALYZER_OUTPUT=plist-html CLANG_ANALYZER_OUTPUT_DIR="$(pwd)/clang-analyze" && [ "$(find clang-analyze -name "*.html")" = "" ]
       - run: xcodebuild analyze -quiet -scheme VoodooInput -configuration Release CLANG_ANALYZER_OUTPUT=plist-html CLANG_ANALYZER_OUTPUT_DIR="$(pwd)/clang-analyze" && [ "$(find clang-analyze -name "*.html")" = "" ]
 

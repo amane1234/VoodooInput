@@ -7,6 +7,9 @@
  *   - the trackpoint packet to pointer/scroll conversion.
  * The IOKit classes call into this through the small ops structs below, which is also
  * what lets the host tests run the code against fakes (see Tests/).
+ *
+ * The kext links the Rust implementation of these functions (VoodooInputCoreRust, same ABI); VoodooInputCore.c is the
+ * reference the host tests compare it with. Change both together.
  */
 
 #ifndef VOODOO_INPUT_CORE_H
