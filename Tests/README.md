@@ -13,6 +13,7 @@ The IOKit classes only keep the state (work loop, command gate, report buffer, p
 
     make test CC=clang CXX=clang++     # about 15 s
     python3 -I mutation.py             # about 3 min
+    make test-rust CC=clang CXX=clang++   # the same tests against ../VoodooInputCoreRust (needs cargo)
 
 - `CoreUnit.c`: hand-checked expectations (report bytes, rotation, glitch filter, feature replies, middle button, saturation).
 - `CoreDiff.cpp`: the core against `Reference.hpp`, which is the code of commit 0d8c526 with fakes in place of IOKit. 3000 random

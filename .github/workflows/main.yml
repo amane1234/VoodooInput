@@ -25,6 +25,29 @@ jobs:
       - name: Unit, differential and replay tests (ASan, UBSan)
         run: make -C Tests test CC=clang-18 CXX=clang++-18
 
+  rust-core:
+    name: Rust core
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install clang
+        run: sudo apt-get update && sudo apt-get install -y clang-18
+      - name: Rust unit tests
+        run: cargo test --lib --manifest-path VoodooInputCoreRust/Cargo.toml
+      - name: The existing core tests against the Rust core (ASan, UBSan)
+        run: make -C Tests test-rust CC=clang-18 CXX=clang++-18
+
+  rust-core-darwin:
+    name: Rust core object (x86_64-apple-darwin)
+    runs-on: macos-latest
+    # Not run before this job was added: informational until it is known to pass
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: rustup target add x86_64-apple-darwin
+      - run: TARGET=x86_64-apple-darwin VoodooInputCoreRust/build-object.sh
+
   build:
     name: Build
     runs-on: macos-latest

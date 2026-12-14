@@ -1,0 +1,21 @@
+[package]
+name = "voodoo_input_core"
+version = "0.1.0"
+edition = "2021"
+description = "The computation of VoodooInput (Magic Trackpad reports, feature replies, trackpoint) in no_std Rust with the C ABI of VoodooInputCore.h"
+license = "BSD-3-Clause"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+lto = true
+codegen-units = 1
+overflow-checks = false
+debug-assertions = false
+
+[profile.dev]
+panic = "abort"
