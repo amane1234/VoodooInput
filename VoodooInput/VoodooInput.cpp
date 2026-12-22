@@ -132,22 +132,34 @@ void VoodooInput::stop(IOService *provider) {
 }
 
 bool VoodooInput::updateProperties() {
-    OSNumber* transformNumber = OSDynamicCast(OSNumber, getProperty(VOODOO_INPUT_TRANSFORM_KEY, gIOServicePlane));
-    OSNumber* logicalMaxXNumber = OSDynamicCast(OSNumber, getProperty(VOODOO_INPUT_LOGICAL_MAX_X_KEY, gIOServicePlane));
-    OSNumber* logicalMaxYNumber = OSDynamicCast(OSNumber, getProperty(VOODOO_INPUT_LOGICAL_MAX_Y_KEY, gIOServicePlane));
-    OSNumber* physicalMaxXNumber = OSDynamicCast(OSNumber, getProperty(VOODOO_INPUT_PHYSICAL_MAX_X_KEY, gIOServicePlane));
-    OSNumber* physicalMaxYNumber = OSDynamicCast(OSNumber, getProperty(VOODOO_INPUT_PHYSICAL_MAX_Y_KEY, gIOServicePlane));
+    static const char* const keys[] = {
+        VOODOO_INPUT_TRANSFORM_KEY,
+        VOODOO_INPUT_LOGICAL_MAX_X_KEY, VOODOO_INPUT_LOGICAL_MAX_Y_KEY,
+        VOODOO_INPUT_PHYSICAL_MAX_X_KEY, VOODOO_INPUT_PHYSICAL_MAX_Y_KEY,
+    };
+    UInt32 values[5] = {};
+    bool complete = true;
 
-    if (transformNumber == nullptr || logicalMaxXNumber == nullptr || logicalMaxYNumber == nullptr ||
-        physicalMaxXNumber == nullptr || physicalMaxYNumber == nullptr) {
+    for (int i = 0; i < 5; i++) {
+        // Retained: another thread may replace the property while it is being read
+        OSObject* object = copyProperty(keys[i], gIOServicePlane);
+        OSNumber* number = OSDynamicCast(OSNumber, object);
+        if (number)
+            values[i] = number->unsigned32BitValue();
+        else
+            complete = false;
+        OSSafeReleaseNULL(object);
+    }
+
+    if (!complete) {
         return false;
     }
 
-    transformKey = transformNumber->unsigned8BitValue();
-    logicalMaxX = logicalMaxXNumber->unsigned32BitValue();
-    logicalMaxY = logicalMaxYNumber->unsigned32BitValue();
-    physicalMaxX = physicalMaxXNumber->unsigned32BitValue();
-    physicalMaxY = physicalMaxYNumber->unsigned32BitValue();
+    transformKey = (UInt8) values[0];
+    logicalMaxX = values[1];
+    logicalMaxY = values[2];
+    physicalMaxX = values[3];
+    physicalMaxY = values[4];
 
     return true;
 }

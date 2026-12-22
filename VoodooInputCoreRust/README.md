@@ -43,6 +43,6 @@ a kext would link.
 To check after a build: `kextlibs -xml VoodooInput.kext` and `kextutil -n -t VoodooInput.kext` must not report undefined
 symbols, then load it and use the trackpad.
 
-Things to look at: the object is built with the default Rust `x86_64-apple-darwin` code generation (red zone and SSE are
-allowed; the code generated on Linux has no stack use below the stack pointer, but that is a property of that build, not a
-guarantee), and `-mkernel` has no Rust equivalent.
+`build-object.sh` passes `-C no-redzone=yes`, as kernel code must not use a red zone. The precompiled `core` library is
+not rebuilt with it, so check the disassembly (`otool -tv`) if the object ever gains calls into `core`. SSE is still
+allowed, and `-mkernel` has no Rust equivalent.

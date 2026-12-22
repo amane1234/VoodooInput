@@ -1,6 +1,12 @@
 VoodooInput Changelog
 =====================
 #### v1.1.7
+- Fixed the trackpoint "Button Count" setting being read after the pointing device was published
+- Fixed provider properties being read without a reference
+- Fixed skipped contacts (invalid, stylus) leaving empty fingers in the report
+- Fixed a report dropped by the corner glitch filter still marking the touch as started
+- Fixed a possible race between a report and the simulator stopping
+- The Rust core is built without a red zone, as kernel code requires
 - The computation (reports, feature replies, trackpoint) is built from the Rust crate `VoodooInputCoreRust` (needs `rustup target add x86_64-apple-darwin`); `VoodooInputCore.c` remains as the reference for the host tests
 - Fixed out-of-bounds access when a client sends more than 10 contacts
 - Fixed pointer jumping to the opposite edge for coordinates past the logical maximum

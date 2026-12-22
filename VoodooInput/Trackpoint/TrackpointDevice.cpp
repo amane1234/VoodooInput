@@ -34,16 +34,17 @@ IOFixed TrackpointDevice::resolution() {
 };
 
 bool TrackpointDevice::start(IOService* provider) {
-    if (!super::start(provider)) {
-        return false;
-    }
-    
+    // IOHIPointing::start() reads buttonCount() and registers the service, so configure first
     updateTrackpointProperties();
 
     setProperty(kIOHIDScrollAccelerationTypeKey, kIOHIDTrackpadScrollAccelerationKey);
     setProperty(kIOHIDScrollResolutionKey, 400 << 16, 32);
     setProperty("HIDScrollResolutionX", 400 << 16, 32);
     setProperty("HIDScrollResolutionY", 400 << 16, 32);
+
+    if (!super::start(provider)) {
+        return false;
+    }
 
     registerService();
     return true;
@@ -60,10 +61,14 @@ void TrackpointDevice::getOSShortValue(OSDictionary *dict, short *val, const cha
 }
 
 void TrackpointDevice::updateTrackpointProperties() {
-    OSObject *obj = getProperty(VOODOO_TRACKPOINT_KEY, gIOServicePlane);
+    // Retained: another thread may replace the property while it is being read
+    OSObject *obj = copyProperty(VOODOO_TRACKPOINT_KEY, gIOServicePlane);
     OSDictionary *dict = OSDynamicCast(OSDictionary, obj);
     
-    if (dict == nullptr) return;
+    if (dict == nullptr) {
+        OSSafeReleaseNULL(obj);
+        return;
+    }
     
     // Read and validate on a copy, then publish: reportPacket() runs on another thread and must never see a
     // divisor of 0, not even for the moment between reading the property and correcting it.
@@ -91,6 +96,8 @@ void TrackpointDevice::updateTrackpointProperties() {
 
     config = next;
     btnCount = count;
+    setProperty(kIOHIDPointerButtonCountKey, count, 32);
+    OSSafeReleaseNULL(obj);
 }
 
 void TrackpointDevice::stop(IOService* provider) {

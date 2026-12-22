@@ -26,6 +26,9 @@ All run under ASan and UBSan with `-Wall -Wextra -Werror`.
 
 ## Where the core differs from the code it replaced
 
-One deliberate difference: trackpoint deltas that do not fit an `int` after the multiplier saturate (before, the
+Deliberate differences, also applied to `Reference.hpp`: skipped contacts take no room in the report, and a report
+dropped by the glitch filter does not change the touch state.
+
+One more, not in `Reference.hpp`: trackpoint deltas that do not fit an `int` after the multiplier saturate (before, the
 conversion from 64 bit wrapped). The differential test keeps its values small enough that this never applies;
 `CoreUnit.c` pins the new behaviour down.

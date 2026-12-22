@@ -119,16 +119,16 @@ static void test_edge_cases(void) {
     vi_construct_report(&sim, (vi_report*)buffer, &e, &surface, 0, &ops);
     CHECK(sink->count == 1 && sink->lengths[0] == VI_REPORT_CAPACITY);
 
-    /* styluses and invalid transducers leave their slot empty */
+    /* styluses and invalid transducers take no room in the report */
     sink->count = 0;
     memset(&sim, 0, sizeof(sim));
     e.contact_count = 3;
     e.transducers[0].type = VI_TRANSDUCER_STYLUS;
     e.transducers[1].is_valid = false;
     vi_construct_report(&sim, (vi_report*)buffer, &e, &surface, 0, &ops);
-    CHECK(sink->count == 1 && sink->lengths[0] == 12 + 27);
-    CHECK(memcmp(sink->copy[0] + 12, "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 18) == 0);
-    CHECK((sink->copy[0][12 + 18 + 3] >> 5) == VI_TOUCH_STATE_START);
+    CHECK(sink->count == 1 && sink->lengths[0] == 12 + 9);
+    CHECK((sink->copy[0][12 + 3] >> 5) == VI_TOUCH_STATE_START);
+    CHECK((sink->copy[0][12 + 8] & 0x0F) == 3);                       /* the third contact, id 2 */
 
     /* a touch at the top left corner of the sensor reading (x 0, y max) is a glitch and is not sent while touching */
     sink->count = 0;
@@ -136,6 +136,7 @@ static void test_edge_cases(void) {
     vi_event glitch = finger_event(0, 1000, true);
     vi_construct_report(&sim, (vi_report*)buffer, &glitch, &surface, 0, &ops);
     CHECK(sink->count == 0);
+    CHECK(!sim.touch_active[0]);                                      /* the dropped touch has not started */
 
     /* rotation: 90 degrees swaps the axes and inverts x */
     sink->count = 0;

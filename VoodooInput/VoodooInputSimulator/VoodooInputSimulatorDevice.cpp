@@ -58,7 +58,7 @@ static const unsigned char report_descriptor[] = {0x05, 0x01, 0x09, 0x02, 0xa1, 
 void VoodooInputSimulatorDevice::constructReport(const VoodooInputEvent& multitouch_event) {
     // stop() waits for reports_in_flight to drain before it frees the command gate
     OSIncrementAtomic(&reports_in_flight);
-    if (__atomic_load_n(&ready_for_reports, __ATOMIC_ACQUIRE))
+    if (__atomic_load_n(&ready_for_reports, __ATOMIC_SEQ_CST))
         command_gate->runAction(OSMemberFunctionCast(IOCommandGate::Action, this, &VoodooInputSimulatorDevice::constructReportGated), (void*)&multitouch_event);
     OSDecrementAtomic(&reports_in_flight);
 }
@@ -154,9 +154,10 @@ bool VoodooInputSimulatorDevice::start(IOService* provider) {
 }
 
 void VoodooInputSimulatorDevice::stop(IOService* provider) {
-    __atomic_store_n(&ready_for_reports, false, __ATOMIC_RELEASE);
+    // SEQ_CST: the counter must not be read before this store is visible
+    __atomic_store_n(&ready_for_reports, false, __ATOMIC_SEQ_CST);
     // Let a report that is inside runAction() finish before the gate goes away (bounded: about one second)
-    for (int i = 0; i < 1000 && reports_in_flight > 0; i++)
+    for (int i = 0; i < 1000 && __atomic_load_n(&reports_in_flight, __ATOMIC_SEQ_CST) > 0; i++)
         IOSleep(1);
     releaseResources();
     

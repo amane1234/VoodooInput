@@ -290,6 +290,9 @@ pub unsafe extern "C" fn vi_construct_report(
 
     let mut input_active = button != 0;
     let mut is_error_input_active = false;
+    // skipped contacts must not leave empty fingers in the report, so fingers have their own index
+    let mut finger_count = 0;
+    let previous_active = sim.touch_active;
 
     for i in 0..contact_count {
         let Some(transducer) = event.transducers.get(i) else { break };
@@ -305,7 +308,8 @@ pub unsafe extern "C" fn vi_construct_report(
         let touch_id = (transducer.secondary_id % VI_TOUCH_SLOTS as u32) as usize;
         input_active |= transducer.is_transducer_active != 0;
 
-        let finger = Finger(unsafe { report.add(VI_REPORT_HEADER + VI_REPORT_FINGER * i) });
+        let finger = Finger(unsafe { report.add(VI_REPORT_HEADER + VI_REPORT_FINGER * finger_count) });
+        finger_count += 1;
 
         let mut scaled_x = vi_scale_coordinate(transducer.current.x, logical_max_x, VI_MT2_MAX_X);
         let mut scaled_y = vi_scale_coordinate(transducer.current.y, logical_max_y, VI_MT2_MAX_Y);
@@ -370,10 +374,13 @@ pub unsafe extern "C" fn vi_construct_report(
 
     unsafe { *report.add(7) = if input_active { 0x3 } else { 0x2 } };
 
-    let total_length = VI_REPORT_HEADER + VI_REPORT_FINGER * contact_count;
+    let total_length = VI_REPORT_HEADER + VI_REPORT_FINGER * finger_count;
 
     if !is_error_input_active {
         unsafe { send(ops, total_length) };
+    } else {
+        // nothing was sent, so no touch has started or ended
+        sim.touch_active = previous_active;
     }
 
     if !input_active {

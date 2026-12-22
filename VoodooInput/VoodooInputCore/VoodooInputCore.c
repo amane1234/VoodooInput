@@ -53,6 +53,10 @@ void vi_construct_report(vi_simulator *sim, vi_report *report, const vi_event *e
 
     bool input_active = report->button;
     bool is_error_input_active = false;
+    /* skipped contacts must not leave empty fingers in the report, so fingers have their own index */
+    int finger_count = 0;
+    bool previous_active[VI_TOUCH_SLOTS];
+    memcpy(previous_active, sim->touch_active, sizeof(previous_active));
 
     for (int i = 0; i < contact_count; i++) {
         const vi_transducer *transducer = &event->transducers[i];
@@ -67,7 +71,7 @@ void vi_construct_report(vi_simulator *sim, vi_report *report, const vi_event *e
         uint16_t touch_id = transducer->secondary_id % VI_TOUCH_SLOTS;
         input_active |= transducer->is_transducer_active;
 
-        vi_report_finger *finger = &report->fingers[i];
+        vi_report_finger *finger = &report->fingers[finger_count++];
 
         int32_t scaled_x = vi_scale_coordinate(transducer->current.x, logical_max_x, VI_MT2_MAX_X);
         int32_t scaled_y = vi_scale_coordinate(transducer->current.y, logical_max_y, VI_MT2_MAX_Y);
@@ -123,10 +127,13 @@ void vi_construct_report(vi_simulator *sim, vi_report *report, const vi_event *e
 
     report->touch_active = input_active ? 0x3 : 0x2;
 
-    const size_t total_length = sizeof(vi_report) + sizeof(vi_report_finger) * contact_count;
+    const size_t total_length = sizeof(vi_report) + sizeof(vi_report_finger) * finger_count;
 
     if (!is_error_input_active)
         send(ops, total_length);
+    else
+        /* nothing was sent, so no touch has started or ended */
+        memcpy(sim->touch_active, previous_active, sizeof(previous_active));
 
     if (!input_active) {
         memset(sim->touch_active, 0, sizeof(sim->touch_active));

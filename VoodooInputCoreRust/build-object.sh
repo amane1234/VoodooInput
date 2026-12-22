@@ -14,9 +14,10 @@ mkdir -p target/obj
 rm -f target/obj/voodoo_input_core.o
 # cargo does not run rustc again for an unchanged crate, and then no object is written
 touch src/lib.rs
+# no-redzone: kernel interrupts would overwrite a red zone below the stack pointer
 # fat LTO folds the used part of core into this object and drops the rest
 cargo rustc --release --lib --crate-type=staticlib ${TARGET:+--target "$TARGET"} -- \
-    -C lto=fat -C embed-bitcode=yes --emit=obj=target/obj/voodoo_input_core.o
+    -C lto=fat -C embed-bitcode=yes -C no-redzone=yes --emit=obj=target/obj/voodoo_input_core.o
 undefined=$(nm -u target/obj/voodoo_input_core.o | awk '{print $NF}' | sort -u)
 echo "undefined symbols: $(echo $undefined | tr '\n' ' ')"
 for symbol in $undefined; do

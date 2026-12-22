@@ -126,6 +126,10 @@ struct RefSimulator {
 
         bool input_active = input_report->Button;
         bool is_error_input_active = false;
+        // DELIBERATE DIFFERENCE: written fingers are contiguous, and a dropped report keeps the touch state
+        int finger_count = 0;
+        bool previous_active[15];
+        memcpy(previous_active, touch_active, sizeof(previous_active));
 
         for (int i = 0; i < contact_count; i++) {
             const VoodooInputTransducer* transducer = &multitouch_event.transducers[i];
@@ -140,7 +144,7 @@ struct RefSimulator {
             UInt16 touch_id = transducer->secondaryId % 15;
             input_active |= transducer->isTransducerActive;
 
-            MAGIC_TRACKPAD_INPUT_REPORT_FINGER& finger_data = input_report->FINGERS[i];
+            MAGIC_TRACKPAD_INPUT_REPORT_FINGER& finger_data = input_report->FINGERS[finger_count++];
 
             IOFixed scaled_x = scaleCoordinate(transducer->currentCoordinates.x, logical_max_x, MT2_MAX_X);
             IOFixed scaled_y = scaleCoordinate(transducer->currentCoordinates.y, logical_max_y, MT2_MAX_Y);
@@ -205,11 +209,13 @@ struct RefSimulator {
             input_report->TouchActive = 0x2;
 
         vm_size_t total_report_len = sizeof(MAGIC_TRACKPAD_INPUT_REPORT) +
-            sizeof(MAGIC_TRACKPAD_INPUT_REPORT_FINGER) * contact_count;
+            sizeof(MAGIC_TRACKPAD_INPUT_REPORT_FINGER) * finger_count;
 
         if (!is_error_input_active) {
             buffer_length = total_report_len; // FAKE: input_report_buffer->setLength()
             sendReport();
+        } else {
+            memcpy(touch_active, previous_active, sizeof(previous_active));
         }
 
         if (!input_active) {

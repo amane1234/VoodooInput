@@ -29,6 +29,8 @@ MUTATIONS = [
     ("send(ops, sizeof(vi_report));", "send(ops, total_length);"),
     ("memset(sim->touch_active, 0, sizeof(sim->touch_active));", ";"),
     ("memset(report, 0, total_length);", ";"),
+    ("report->fingers[finger_count++]", "report->fingers[(finger_count++, i)]"),
+    ("memcpy(sim->touch_active, previous_active, sizeof(previous_active));", ";"),
     ("if (!is_error_input_active)", "if (is_error_input_active)"),
     ("capacity < VI_FEATURE_REPLY_CAPACITY", "capacity <= VI_FEATURE_REPLY_CAPACITY"),
     ("APPEND(0xD1, 0x81); /* Family ID */", "APPEND(0xD1, 0x82);"),
